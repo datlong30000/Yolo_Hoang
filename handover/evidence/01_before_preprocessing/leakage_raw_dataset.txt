@@ -1,0 +1,28 @@
+BẰNG CHỨNG RÒ RỈ — DATASET GỐC (trước tiền xử lý)
+Sinh ngày: 2026-05-17 00:38
+Lệnh: python check_leakage.py  (chạy trên thư mục dataset/)
+============================================================
+
+=== prefixes found (count) ===
+  '<original/none>': 7868
+  'rotated_by_15_': 1511
+  'rotated_by_30_': 1511
+  'rotated_by_45_': 1511
+  'rotated_by_60_': 1511
+  'rotated_by_75_': 1511
+  'saltandpepper_': 1511
+  'translation_': 1511
+  'vertical_flip_': 1511
+
+=== leakage: shared SOURCE images across splits (per class) ===
+  freshapples      | uniq tr/va/te = 232/157/198 | train∩val=157  train∩test=198  val∩test=128
+  freshbanana      | uniq tr/va/te = 218/158/183 | train∩val=158  train∩test=183  val∩test=130
+  freshoranges     | uniq tr/va/te = 206/149/175 | train∩val=149  train∩test=175  val∩test=128
+  rottenapples     | uniq tr/va/te = 327/218/300 | train∩val=218  train∩test=300  val∩test=195
+  rottenbanana     | uniq tr/va/te = 306/212/259 | train∩val=212  train∩test=259  val∩test=173
+  rottenoranges    | uniq tr/va/te = 222/142/195 | train∩val=142  train∩test=195  val∩test=119
+  unripe apple     | uniq tr/va/te = 1644/290/371 | train∩val=0  train∩test=0  val∩test=0
+  unripe banana    | uniq tr/va/te = 1782/315/400 | train∩val=0  train∩test=0  val∩test=0
+  unripe orange    | uniq tr/va/te = 1092/193/270 | train∩val=0  train∩test=0  val∩test=0
+
+TOTAL  train∩val=1036  train∩test=1310  val∩test=873

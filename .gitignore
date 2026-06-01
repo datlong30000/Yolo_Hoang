@@ -1,0 +1,62 @@
+# ============================================================
+# Excluded data — to keep repo focused on dataset_clean2 + code
+# ============================================================
+
+# Dataset folders — too large for GitHub LFS free tier
+# Share separately via Google Drive / cloud storage
+dataset/
+dataset_clean/
+dataset_clean2/
+
+# Archives
+
+*.zip
+*.tar
+*.tar.gz
+*.7z
+*.rar
+
+# Training run artifacts (huge, regeneratable)
+runs/
+
+# Logs
+*.log
+
+# ============================================================
+# Standard ignores
+# ============================================================
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+*.egg-info/
+.eggs/
+build/
+dist/
+
+# Virtual environments
+venv/
+.venv/
+env/
+ENV/
+.env
+*.env
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+.DS_Store
+Thumbs.db
+
+# Jupyter
+.ipynb_checkpoints/
+
+# Claude / agent caches
+.claude/
+.aider*

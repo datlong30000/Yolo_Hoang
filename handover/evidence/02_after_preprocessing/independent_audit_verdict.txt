@@ -1,0 +1,33 @@
+KIỂM TOÁN ĐỘC LẬP SPLIT SẠCH (dataset_clean2) — KẾT LUẬN: PASS
+================================================================
+
+Để "đảm bảo thật sự", split sạch được kiểm toán ĐỘC LẬP,
+yêu cầu ĐỌC TRỰC TIẾP PIXEL trên đĩa, KHÔNG tin script/manifest.
+
+Phương pháp kiểm tra (đối nghịch, cố tìm lỗi):
+  1. md5 mọi ảnh  -> tìm ảnh trùng byte xuyên split.
+  2. Perceptual hash dHash tự cài lại -> so MỌI ảnh val và test với
+     TOÀN BỘ ảnh train cùng lớp, ngưỡng Hamming <= 5 (và soi thêm <= 8).
+  3. Nhận diện augment độc lập (theo tên + theo độ giống ảnh) -> kiểm
+     val/test có lọt ảnh augment không.
+  4. Kiểm chế độ màu (RGB), lớp rỗng, đối chiếu manifest.
+
+KẾT QUẢ (đọc 14.901 file):
+  - 0 ảnh val/test trùng/gần-trùng với train ở Hamming <= 5
+  - 23 ca biên ở Hamming <= 8 đã soi pixel từng cái: đều là ảnh chụp
+    liên tiếp KHÁC NHAU thật (timestamp khác, sai khác pixel 30–40/255),
+    KHÔNG phải cùng ảnh -> không phải rò rỉ
+  - 0 trùng md5 xuyên split
+  - 0 ảnh augment trong val/ và test/  (augment chỉ ở train/)
+  - 14.901/14.901 ảnh đều RGB; không lớp nào rỗng
+
+PHÁN QUYẾT:
+  "PASS — safe to train. Số quan trọng nhất: 0 ảnh val/test có bất kỳ
+   ảnh train gần-trùng nào ở Hamming <= 5, và 0 trùng md5 xuyên split."
+
+Đối chiếu thêm bằng script verify_clean_after.py (tính lại từ manifest +
+filesystem) -> cũng PASS (xem clean_split_verification.txt).
+
+=> Khác hẳn dataset gốc. dataset_clean2 đủ điều kiện để train & đánh giá
+   trung thực. Lưu ý: SẠCH RÒ RỈ không có nghĩa ĐA DẠNG — xem mục Hạn chế
+   trong report.md.

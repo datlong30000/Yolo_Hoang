@@ -1,0 +1,29 @@
+HAI CƠ CHẾ RÒ RỈ CỦA DATASET GỐC (giải thích cho file leakage_raw_dataset.txt)
+==============================================================================
+
+Dataset gốc bị rò rỉ theo 2 cách, do ảnh bị AUGMENT SẴN trước khi chia split:
+
+CƠ CHẾ 1 — 6 lớp fresh/rotten (THẤY RÕ trong leakage_raw_dataset.txt)
+  Mỗi ảnh gốc bị nhân thành 9 bản: 1 gốc + 8 augment với tiền tố tên file:
+    rotated_by_15_ / 30_ / 45_ / 60_ / 75_ , saltandpepper_ ,
+    translation_ , vertical_flip_
+  Các bản này bị chia rải vào cả train, val, test.
+  Bằng chứng số: cột "train∩test" trong leakage_raw_dataset.txt lên tới
+  198–300 ảnh gốc bị dùng chung giữa train và test cho mỗi lớp
+  (TOTAL train∩test = 1310, train∩val = 1036).
+  Bằng chứng hình: proof_leakage_same_source_train_test.png
+                   proof_augmentation_x8_family.png
+
+CƠ CHẾ 2 — 3 lớp unripe (BỊ ẨN, dễ bỏ sót)
+  leakage_raw_dataset.txt hiển thị unripe = 0 overlap, NHƯNG đó là vì
+  script check_leakage.py chỉ nhận diện tiền tố của fresh/rotten.
+  Kiểm toán độc lập phát hiện 3 lớp unripe
+  cũng bị augment nhưng theo tiền tố KHÁC: 'aug_0_<id>.jpg' (5.316 file).
+  => unripe cũng rò rỉ: ~82 cặp source dùng chung giữa các split, và có
+     68 nhóm file TRÙNG BYTE Y HỆT (md5) nằm khác split.
+  Bài học: phải nhận diện ĐỦ mọi họ augment (kể cả aug_<n>_) + dùng
+  perceptual-hash để bắt cả ảnh chụp-liên-tiếp gần-y-hệt.
+
+KẾT LUẬN: dataset gốc KHÔNG được train trực tiếp. Script
+build_group_split_v2.py xử lý cả 2 cơ chế trên + near-duplicate, tạo ra
+dataset_clean2 (xem evidence/02_after_preprocessing/).

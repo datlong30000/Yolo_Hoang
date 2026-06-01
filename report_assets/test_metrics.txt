@@ -1,0 +1,15 @@
+Clean held-out TEST evaluation (model: best.pt, split: dataset_clean2)
+==================================================================
+class               n     acc   95% CI (Wilson)
+freshapples        31   0.968   [0.838, 0.994]
+freshbanana        33   1.000   [0.896, 1.000]
+freshoranges       31   1.000   [0.890, 1.000]
+rottenapples       32   1.000   [0.893, 1.000]
+rottenbanana       46   1.000   [0.923, 1.000]
+rottenoranges      34   1.000   [0.898, 1.000]
+unripe apple       48   1.000   [0.926, 1.000]
+unripe banana      48   1.000   [0.926, 1.000]
+unripe orange      39   0.974   [0.868, 0.995]
+------------------------------------------------------------------
+OVERALL (micro)   342   0.994   [0.979, 0.998]
+MACRO average           0.994
