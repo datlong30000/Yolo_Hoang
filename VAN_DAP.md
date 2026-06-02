@@ -15,7 +15,7 @@
 2. [Dữ liệu & vấn đề leakage](#2-dữ-liệu--vấn-đề-leakage)
 3. [CNN & image classification](#3-cnn--image-classification)
 4. [YOLO & họ YOLO26-cls](#4-yolo--họ-yolo26-cls)
-5. [Vì sao chọn yolo26l-cls](#5-vì-sao-chọn-yolo26l-cls)
+5. [Vì sao chọn yolo26l-cls](#5-vì-sao-chọn-yolo26l-cls-không-phải-n--s--m--x)
 6. [Pipeline train & hyperparameter](#6-pipeline-train--hyperparameter)
 7. [Loss, optimizer, learning rate](#7-loss-optimizer-learning-rate)
 8. [Đánh giá & metrics — bảo vệ con số 99.4%](#8-đánh-giá--metrics--bảo-vệ-con-số-994)
