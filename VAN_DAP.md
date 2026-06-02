@@ -413,7 +413,134 @@ lên >100k và muốn squeeze thêm 1-2% accuracy.
 
 ## 4. YOLO & họ YOLO26-cls
 
-_(điền ở task tiếp theo)_
+### 4.1. YOLO ban đầu là detection
+
+*YOLO ("You Only Look Once")* là họ kiến trúc do Joseph Redmon đề
+xuất 2016, sau đó được nhiều nhóm phát triển tiếp (v3 Redmon, v4 Bochkovskiy,
+v5–v8 Ultralytics, gần đây YOLO26 Ultralytics). Đặc trưng: chạy 1 lượt
+qua mạng (one-stage) ra cả bounding box lẫn nhãn — khác với two-stage
+như Faster R-CNN. Mạnh ở tốc độ inference cao, đủ cho video real-time.
+
+### 4.2. Phiên bản `-cls` cho classification
+
+Ultralytics tách phiên bản `-cls` (classification) trong các phiên bản
+gần đây (v8 trở đi). Cùng *backbone* với detection, chỉ thay *head*:
+bỏ các head detection (boxes, objectness, class), thay bằng
+classification head (Conv → GAP → Linear → softmax). Lợi: tận dụng
+backbone tối ưu cho ảnh, chia sẻ codebase, dễ chuyển đổi sang
+detection sau này nếu cần.
+
+### 4.3. Kiến trúc YOLO26-cls (kích thước `l`)
+
+Theo log sanity (`sanity_train.log` dòng 9-20), YOLO26l-cls có:
+- 176 layers
+- 12.846.153 tham số (~12.8M)
+- 49.8 GFLOPs ở imgsz 384
+
+Cấu trúc xương sống dùng các khối đặc biệt:
+- **C3k2 (CSP-like với kernel 3, n=2)**: khối tích chập có nhánh tắt
+  (residual), kế thừa ý tưởng *CSPNet (Cross Stage Partial)* — chia
+  feature thành 2 nhánh, một nhánh qua conv khối nặng, một nhánh
+  bypass, rồi nối lại. Giảm tính toán, giữ thông tin gradient tốt
+  hơn.
+- **C2PSA (C2 with Position-Sensitive Attention)**: khối tích chập
+  tăng cường bằng *cơ chế chú ý (attention)* nhẹ — học xem vùng nào
+  của feature map quan trọng hơn.
+
+Head layer 10 là `Classify(512, 9)`: vào 512 kênh, ra 9 lớp.
+
+### 4.4. Pretrained ImageNet, fine-tune trên dataset trái cây
+
+`yolo26l-cls.pt` được pretrain trên ImageNet-1k (1000 lớp, 1.28M ảnh).
+Top-1 accuracy ImageNet của các size:
+
+| Size | Top-1 ImageNet | Params |
+|---|---|---|
+| n | 71.4% | 2.8M |
+| s | 76.0% | 6.7M |
+| m | 78.1% | 11.6M |
+| **l** | **79.0%** | **12.8M** |
+| x | 79.9% | 29.6M |
+
+Khi gọi `model = YOLO("yolo26l-cls.pt")` rồi train với `nc=9`, head
+1000 lớp được thay bằng head 9 lớp; backbone được giữ với trọng số đã
+học (transferred). Trong sanity log: "Transferred 492/494 items from
+pretrained weights" — 2 item không transfer được là layer head có
+shape khác (9 vs 1000).
+
+### Q&A phản biện
+
+**Q1 (🟢):** YOLO là detection mà sao classify được? Bản `-cls` khác
+`-det` chỗ nào?
+
+**A:** YOLO ban đầu thật sự là detection, nhưng *backbone* (phần
+trích đặc trưng) hoàn toàn dùng được cho bất kỳ bài thị giác nào —
+không cứ phải đi cùng head detection. Ultralytics tận dụng điều đó,
+giữ nguyên backbone YOLO, thay head sang dạng classification (GAP +
+Linear + softmax) và đặt tên `-cls`. Khác biệt cụ thể: `-det` có 3
+head dự đoán bounding box, objectness, class trên nhiều scale + neck
+*FPN (Feature Pyramid Network)*; `-cls` chỉ giữ backbone, bỏ neck,
+gắn 1 head 1 lớp ở cuối. Tham số `-cls` ít hơn `-det` cùng size
+khoảng 15-25%. Train cũng đơn giản hơn vì chỉ có 1 loss
+(cross-entropy) thay vì 3 loss kết hợp.
+
+**Q2 (🟡):** C3k2 và C2PSA là gì? Giải thích bình dân.
+
+**A:** Tưởng tượng feature map đi qua khối tích chập như nước chảy
+qua đường ống. *C3k2* tách dòng nước thành 2 nhánh: một nhánh đi qua
+một loạt conv "khó" để học đặc trưng phức tạp, nhánh kia bypass thẳng
+qua. Cuối khối, hai nhánh nối lại — kết quả vừa có thông tin gốc đầy
+đủ (qua bypass) vừa có đặc trưng đã xử lý sâu (qua conv khó). Đây là
+ý tưởng của *CSPNet* để tránh "mất gradient" ở mạng sâu. *C2PSA* thêm
+một bước tinh chỉnh: sau conv, gắn một module *attention* nhỏ — nhìn
+toàn feature map, học xem vùng nào "quan trọng" hơn, rồi nhân lên
+trọng số tương ứng. Kết quả: model biết tự "tập trung mắt" vào vùng
+có quả thay vì đếm đều cả ảnh.
+
+**Q3 (🟡):** Pretrained ImageNet rồi fine-tune trái cây — có rủi ro
+"domain gap" không?
+
+**A:** *Domain gap* là khoảng cách phân phối giữa dữ liệu pretrain và
+dữ liệu fine-tune. ImageNet có hàng nghìn loại vật, cảnh, người —
+trái cây nằm trong đó (apple, banana, orange đều là lớp ImageNet),
+nên domain gap không lớn. Đặc trưng cấp thấp (cạnh, kết cấu, màu) và
+cấp trung (hình tròn, vỏ nhẵn, vết thâm) đều có thể chuyển giao tốt.
+Domain gap chỉ xuất hiện ở đặc trưng rất chuyên biệt — ví dụ "vết
+thối nâu trên vỏ cam" có lẽ không có lớp riêng ở ImageNet, nhưng nó
+là tổ hợp của các đặc trưng cấp thấp đã được học. Fine-tune đủ epoch
+sẽ điều chỉnh các lớp cuối cho phù hợp. Trường hợp domain gap thật
+sự gây vấn đề là khi pretrain trên ảnh tự nhiên rồi fine-tune trên
+ảnh X-ray hoặc satellite — lúc đó cần pretrain in-domain.
+
+**Q4 (🔴):** Sao chọn YOLO26 mà không ResNet, EfficientNet, ConvNeXt?
+Đã so sánh chưa?
+
+**A:** Lựa chọn pragmatic: Ultralytics có hạ tầng *classify train/val/predict*
+hoàn chỉnh, augmentation pipeline sẵn, log + visualization sẵn, chỉ
+1 dòng lệnh CLI. ResNet/EfficientNet đều dùng được qua `timm` hoặc
+TorchVision, nhưng phải tự viết training loop, eval, log. ConvNeXt
+cùng class với YOLO26 về chất lượng và quy mô, đáng so sánh nhưng
+chưa có thời gian benchmark. Đã không benchmark đối chứng → là điểm
+yếu phải thừa nhận; nếu hỏi tiếp, câu trả lời thẳng là "trong phạm
+vi project chưa thử, vì YOLO26 đã đạt 99.4% trên test sạch — đủ cho
+mục tiêu nộp bài. So sánh chéo backbone sẽ vào roadmap nếu deploy".
+
+**Q5 (🔴):** 12.8M tham số / 14k ảnh train ≈ 1000 tham số mỗi ảnh —
+có dư không? Sao không overfit nặng?
+
+**A:** Tỉ lệ tham số/ảnh không phải tiêu chí trực tiếp để đánh giá
+overfit. Yếu tố thật sự quan trọng: (1) độ phức tạp bài toán so với
+năng lực model — bài này 9 lớp với đặc trưng thị giác khá phân biệt,
+không yêu cầu hết 12.8M params; (2) các biện pháp regularization đã
+áp dụng — *weight decay* 5e-4, *augmentation* mạnh (random crop,
+flip, hsv, erasing), *early stopping* với patience=25; (3) pretrained
+weights khởi đầu ở vùng tham số tốt, không cần học từ ngẫu nhiên.
+Bằng chứng thực tế không overfit nặng: train loss và val loss đi
+xuống cùng nhịp trong các epoch đầu (xem `training_curves.png`),
+val accuracy phẳng quanh epoch 23 và không giảm sau đó cho đến lúc
+early-stop epoch 48 — nếu overfit thì val accuracy đã tụt. Khả năng
+test sạch ra 99.4% (không cùng phân phối train do val/test chỉ giữ
+ảnh gốc) cũng là dấu hiệu model không chỉ ghi nhớ.
 
 ## 5. Vì sao chọn yolo26l-cls
 
