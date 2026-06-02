@@ -1371,4 +1371,136 @@ roadmap nếu confidence được dùng để ra quyết định.
 
 ## 10. Phụ lục
 
-_(điền ở task cuối)_
+### 10.1. Bảng thuật ngữ EN ↔ VI
+
+| EN | VI / Giải thích ngắn |
+|---|---|
+| data leakage | rò rỉ dữ liệu — thông tin test lọt vào train |
+| transfer learning | học chuyển giao — dùng model học sẵn cho bài mới |
+| fine-tuning | tinh chỉnh — train tiếp model pretrained trên dataset mới |
+| backbone | xương sống — phần trích đặc trưng của model |
+| neck | cổ — phần trộn đặc trưng đa scale (detection có, classify không) |
+| head | đầu — phần cuối model gắn vào nhiệm vụ cụ thể |
+| cross-entropy loss | mất mát chéo entropy — hàm loss chuẩn cho classification |
+| softmax | hàm chuẩn hóa logits thành phân phối xác suất |
+| logits | đầu ra thô của model trước softmax |
+| AdamW | optimizer Adam + weight decay tách rời |
+| SGD | Stochastic Gradient Descent — optimizer cơ bản |
+| AMP | Automatic Mixed Precision — dùng fp16 + fp32 master weights |
+| warmup | giai đoạn đầu lr tăng dần từ 0 lên lr0 |
+| cosine decay | lr giảm theo đường cong nửa cosine |
+| learning rate (lr) | tốc độ học — kích thước bước gradient update |
+| weight decay | regularization L2 — phạt weights lớn |
+| patience | số epoch không cải thiện trước khi early-stop |
+| early stopping | dừng sớm khi val không cải thiện |
+| epoch | một lần duyệt hết tập train |
+| batch size | số ảnh xử lý mỗi step gradient |
+| perceptual hash (dHash) | băm cảm tri — số 64-bit biểu diễn "ảnh trông như thế nào" |
+| Hamming distance | khoảng cách Hamming — số bit khác giữa 2 chuỗi bit |
+| union-find | cây hợp — cấu trúc dữ liệu gom phần tử thành nhóm |
+| md5 | hàm băm 128-bit, dùng để so khớp byte-by-byte |
+| Wilson CI | khoảng tin cậy Wilson cho tỉ lệ trên mẫu hữu hạn |
+| Wald CI | khoảng tin cậy thông thường (kém ổn định ở biên) |
+| top-1 accuracy | tỉ lệ nhãn dự đoán cao nhất khớp ground truth |
+| top-5 accuracy | tỉ lệ ground truth nằm trong 5 nhãn xác suất cao nhất |
+| micro accuracy | tổng đúng / tổng ảnh |
+| macro accuracy | trung bình per-class accuracy |
+| confusion matrix | ma trận thực tế × dự đoán |
+| overfitting | học thuộc train, kém ảnh mới |
+| regularization | kỹ thuật chống overfit |
+| augmentation | tăng cường dữ liệu bằng biến đổi (xoay, lật, crop…) |
+| RandomResizedCrop | cắt ngẫu nhiên vùng rồi resize |
+| HSV jitter | biến đổi ngẫu nhiên hue/saturation/value |
+| RandAugment | chọn ngẫu nhiên k phép biến đổi từ tập có sẵn |
+| RandomErasing | xóa ngẫu nhiên 1 vùng ảnh |
+| mixup / cutmix | trộn 2 ảnh + 2 nhãn (regularization mạnh) |
+| ImageNet | dataset chuẩn 1000 lớp, 1.28M ảnh |
+| convolution | tích chập — phép quét kernel trên ảnh |
+| kernel | bảng trọng số nhỏ (3×3, 5×5…) trong convolution |
+| feature map | bản đồ đặc trưng — output của 1 lớp convolution |
+| pooling | gộp giảm kích thước (max pool, avg pool) |
+| GAP (Global Average Pooling) | gộp trung bình toàn cục → vector |
+| receptive field | vùng ảnh gốc mà mỗi điểm feature "nhìn thấy" |
+| CSPNet | Cross Stage Partial — chia feature thành nhánh + bypass |
+| C3k2 | khối tích chập kiểu CSP có kernel 3, n=2 |
+| C2PSA | khối C2 với position-sensitive attention |
+| attention | cơ chế chú ý — học trọng số "vùng nào quan trọng" |
+| ViT (Vision Transformer) | model thị giác dùng self-attention |
+| domain gap | khoảng cách phân phối giữa 2 dataset |
+| in-distribution (ID) | ảnh cùng phân phối với train |
+| out-of-distribution (OOD) | ảnh khác phân phối với train |
+| open-set recognition | nhận diện có khả năng từ chối "không biết" |
+| sample bias | thiên lệch mẫu — dữ liệu không đại diện |
+| calibration | hiệu chỉnh — khớp confidence với accuracy thực |
+| ECE (Expected Calibration Error) | lỗi hiệu chỉnh kỳ vọng |
+| temperature scaling | hiệu chỉnh confidence bằng chia logits cho T |
+| MSP (Max Softmax Probability) | confidence của nhãn top-1 |
+| quantization | nén model bằng giảm precision (int8) |
+| distillation | huấn luyện student model nhỏ từ teacher lớn |
+| pruning | bỏ kênh/weights có giá trị nhỏ |
+| ONNX / TFLite / CoreML | format export cho deploy đa nền tảng |
+| data drift | phân phối input đổi sau khi deploy |
+
+### 10.2. Cheat sheet 30 giây
+
+Đọc to liên tục trong 30 giây sẽ ra dáng nắm bài.
+
+1. Bài toán: phân loại ảnh trái cây vào 1 trong 9 lớp = {táo, chuối,
+   cam} × {tươi, hỏng, chưa chín}.
+2. Model: YOLO26-cls size `l` — 12.8M params, 176 layers, 49.8 GFLOPs,
+   pretrained ImageNet.
+3. Lý do chọn `l`: cân bằng dung lượng (đủ chi tiết) và chi phí (vừa
+   VRAM 12GB, train 2 phút/epoch).
+4. Dataset gốc bị **leakage** (augment trước split → bản xoay ở train,
+   bản lật ở test) → số 99.7% ban đầu giả.
+5. Sạch bằng 3 lớp: md5, prefix `aug_`, dHash + union-find. Audit độc
+   lập đọc lại pixel xác nhận 0 leakage.
+6. Split sạch: 14.211 / 348 / 342 (train/val/test). val/test chỉ ảnh
+   gốc.
+7. Train: `epochs=120 imgsz=384 batch=64 patience=25 cos_lr=True
+   optimizer=auto`. Best epoch 23, early-stop epoch 48.
+8. Test sạch: **99.4%** (340/342), Wilson 95% CI **[97.9%, 99.8%]**.
+   2 lỗi đều ở biên giới hợp lý.
+9. Hạn chế chính: sample bias — dataset hẹp, không OOD coverage,
+   không có lớp unknown, chưa calibrate.
+10. **Đủ nộp bài, chưa đủ deploy production.**
+
+### 10.3. 15 câu hỏi "tử thần" 🔴
+
+1. Sao không thử `yolo26n-cls` để chứng minh `l` không thừa? → Chương 5 Q5.
+2. Wilson CI [97.9%, 99.8%] có thật ý nghĩa "95% chắc accuracy ở đây"
+   không? → Chương 8 Q3.
+3. Audit độc lập dùng cùng dHash với split builder — circular dependency
+   không? → Chương 2 Q6.
+4. Trộn 100 ảnh internet thì accuracy còn bao nhiêu? → Chương 8 Q7.
+5. Model nói "99% fresh" có thật 99%? → Chương 9 Q7.
+6. Ảnh xe hơi đưa vào model làm gì? → Chương 9 Q3.
+7. 12.8M params / 14k ảnh — sao không overfit nặng? → Chương 4 Q5.
+8. AMP fp16 có làm mất accuracy? → Chương 7 Q6.
+9. RandomResizedCrop có thể cắt mất vết thâm — vẫn dùng vì sao?
+   → Chương 6 Q6.
+10. Sao chọn YOLO26 mà không ResNet/EfficientNet/ConvNeXt? → Chương 4 Q4.
+11. Sao chọn ngưỡng Hamming ≤ 5 cho dHash? → Chương 2 Q3.
+12. Macro 99.36% vs Micro 99.4% — cái nào "đúng"? → Chương 8 Q4.
+13. 2 lỗi/342 — model "nhìn" gì để nhầm? → Chương 8 Q5.
+14. Deploy lên mobile thì `l` quá nặng — roadmap? → Chương 5 Q6.
+15. Lộ trình deploy production cụ thể? → Chương 9 Q6.
+
+### 10.4. Kịch bản mở đầu (60 giây)
+
+Khi trưởng khoa nói "em trình bày đi":
+
+> Dạ em xin phép trình bày phần phân loại ảnh trái cây dùng YOLO26-cls.
+> Bài toán là gán 1 ảnh trái cây vào 1 trong 9 lớp = ba loại quả táo,
+> chuối, cam × ba trạng thái tươi, chưa chín, hỏng. Trong quá trình
+> làm, em phát hiện dataset gốc bị rò rỉ dữ liệu nặng — ảnh gốc bị
+> augment 9 lần rồi mới chia train/test, nên bản xoay nằm train và
+> bản lật của cùng quả nằm test. Em đã làm sạch lại bằng kết hợp md5,
+> tiền tố tên file, và dHash + union-find, và có lớp audit độc lập
+> đọc lại pixel xác nhận 0 rò rỉ. Train YOLO26 size `l` trên split
+> sạch ra 99.4% trên test, khoảng tin cậy Wilson 95% là [97.9%, 99.8%].
+> Em xin nói trước là con số này đáng tin trong phân phối hẹp của
+> dataset, không suy ra được năng lực trên ảnh tự nhiên ngoài đời —
+> đây là hạn chế chính.
+
+(60 giây, ~150 từ, đủ để trưởng khoa bắt câu hỏi cụ thể.)
