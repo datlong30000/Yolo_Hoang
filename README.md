@@ -20,6 +20,11 @@ YOLO26-cls model trained on 9-class fruit freshness dataset (3 fruits × 3 state
 | `manifest*.csv` | Dataset manifests |
 | `handover/` | Final handover artifacts |
 
+## Tài liệu vấn đáp
+
+Xem [`VAN_DAP.md`](VAN_DAP.md) — tài liệu lý thuyết + Q&A phản biện
+chuẩn bị vấn đáp YOLO classification.
+
 ## Dataset
 
 Dataset folders (`dataset/`, `dataset_clean/`, `dataset_clean2/`) **NOT included**
