@@ -813,7 +813,198 @@ toàn; nếu mở rộng dataset gấp 10 lần, bật mixup lại là việc đ
 
 ## 7. Loss, optimizer, learning rate
 
-_(điền ở task tiếp theo)_
+### 7.1. Cross-entropy loss
+
+Hàm mất mát chuẩn cho classification. Với N lớp, một ảnh có nhãn
+đúng là lớp `i`, output model là vector logits qua softmax → phân
+phối xác suất `p = (p_1, ..., p_N)` với ∑ p_k = 1. Cross-entropy:
+
+```
+L = -log(p_i)
+```
+
+(với ground truth one-hot: chỉ đóng góp duy nhất từ lớp đúng).
+
+Ý nghĩa: phạt nặng khi model "ít tự tin" vào nhãn đúng (p_i nhỏ → 
+-log(p_i) lớn); phạt ~0 khi p_i ≈ 1.
+
+**Vì sao không MSE?**
+- MSE + softmax có *gradient vanishing* khi xác suất gần 0 hoặc 1.
+- Cross-entropy có gradient sạch hơn: ∂L/∂z_i = p_i - y_i (z là
+  logits) — đúng signal cần thiết, không bị bão hòa.
+- MSE coi mọi lớp đối xứng (đều penalize), không khai thác bản chất
+  phân phối xác suất.
+
+### 7.2. Softmax
+
+Biến vector logits `z = (z_1, ..., z_N)` thành phân phối xác suất:
+
+```
+p_i = exp(z_i) / Σ exp(z_k)
+```
+
+Tính chất:
+- `p_i ∈ (0, 1)`, ∑ `p_i = 1` — đúng định nghĩa xác suất.
+- Bất biến với cộng hằng số: softmax(z + c) = softmax(z) → ổn định
+  số.
+- Tăng đơn điệu: argmax(z) = argmax(softmax(z)) → predict không đổi
+  dù bỏ softmax (nhưng cần softmax để loss có ý nghĩa và có confidence).
+
+### 7.3. Optimizer AdamW
+
+YOLO `optimizer=auto` chọn **AdamW** với `lr0=7.69e-4, momentum=0.9`
+(xác nhận trong sanity log dòng 29).
+
+**Adam = Momentum + RMSProp**:
+- *Momentum* tích lũy trung bình gradient → đi đúng hướng dù gradient
+  nhiễu.
+- *RMSProp* chia gradient cho căn của trung bình bình phương gradient
+  → mỗi tham số có lr riêng, tự thích nghi với độ lớn gradient.
+
+**"W" trong AdamW = Weight Decay tách rời**: regularization L2 không
+gộp vào gradient mà trừ thẳng vào weight ở mỗi bước. Quan trọng vì
+Adam thường (không AdamW) làm sai weight decay khi gộp với gradient
+adaptive. AdamW khắc phục, đã trở thành chuẩn.
+
+**So với SGD**:
+- AdamW hội tụ nhanh hơn (ít epoch để đạt cùng accuracy).
+- SGD đôi khi generalize tốt hơn ở dataset rất lớn (>1M ảnh).
+- Ở 14k ảnh, chênh không đáng kể → ưu tiên AdamW vì nhanh và ít cần
+  tune.
+
+### 7.4. Learning rate + warmup + cosine decay
+
+YOLO chọn `lr0=0.000769` cho AdamW (theo công thức nội bộ
+Ultralytics, phụ thuộc batch size và optimizer).
+
+**Lịch trình:**
+1. **Warmup 3 epoch** (`warmup_epochs=3.0`): lr tăng tuyến tính từ
+   ~0 lên `lr0`. Mục đích: tránh gradient quá lớn lúc đầu khi
+   pretrained weights gặp dataset mới (gradient có thể nổ, phá nát
+   weights học sẵn).
+2. **Cosine decay** sau warmup: lr giảm theo nửa chu kỳ cosine từ
+   `lr0` xuống `lr0 × lrf = lr0 × 0.01 = 7.69e-6` ở epoch cuối.
+
+Tại sao kết hợp warmup + cosine:
+- Warmup bảo vệ pretrained weights ở giai đoạn đầu.
+- Cosine giúp giai đoạn cuối "settle" mượt vào minimum mà không nhảy
+  ra.
+
+### 7.5. AMP (Automatic Mixed Precision)
+
+Sanity log: "AMP: checks passed ✅". AMP dùng *fp16* cho forward/backward
+(nhanh hơn fp32 trên GPU có tensor core như RTX 3060), nhưng giữ *fp32
+master weight* để update gradient — đảm bảo không tích lũy lỗi số.
+
+Lợi:
+- Nhanh hơn ~1.5-2x.
+- VRAM giảm ~30-40%.
+- Accuracy không suy giảm trong hầu hết bài.
+
+Rủi ro: gradient có thể overflow ở fp16 → cần *gradient scaling* (tự
+động trong PyTorch AMP). Đã kiểm tra qua AMP check đầu train, không
+có vấn đề.
+
+### Q&A phản biện
+
+**Q1 (🟢):** Cross-entropy loss là gì? Sao không dùng MSE cho
+classification?
+
+**A:** Cross-entropy đo "khoảng cách" giữa phân phối xác suất model
+dự đoán và phân phối thật (thường là one-hot). Công thức rút gọn cho
+one-hot: L = -log(p_i) với i là nhãn đúng — phạt nặng khi model ít
+tự tin vào nhãn đúng. Không dùng MSE vì 2 lý do: (1) MSE + softmax
+có vấn đề gradient vanishing — khi output đã rất sai (vd p_đúng ≈ 0),
+đạo hàm bão hòa, model học rất chậm; cross-entropy gradient sạch
+∂L/∂z = p − y giữ tốc độ học đều. (2) MSE bỏ qua bản chất xác suất —
+xem 9 logits như 9 số thực bất kỳ, không khai thác tổng = 1 và mỗi
+giá trị ∈ [0,1]. Cross-entropy là dạng tự nhiên của likelihood
+estimation cho classification.
+
+**Q2 (🟢):** Softmax làm gì? Sao output 9 số gọi là "xác suất"?
+
+**A:** Softmax nhận 9 logits (số thực bất kỳ, có thể âm hoặc dương)
+và biến thành 9 số dương có tổng = 1 — đúng định nghĩa toán học của
+phân phối xác suất rời rạc. Công thức: p_i = exp(z_i) / Σ exp(z_k).
+Số mũ làm 2 việc: (1) đảm bảo p_i > 0; (2) khuếch đại sự khác biệt
+giữa các logits — logit lớn hơn 1 đơn vị thì xác suất tương ứng lớn
+~2.7 lần. Sau softmax, có thể nói "model dự đoán xác suất quả này là
+freshapples = 0.94, rottenapples = 0.05, ...". Tổng = 1 cho phép so
+sánh "model tự tin bao nhiêu" — đầu ra cao như 0.99 nghĩa model rất
+chắc, gần 0.5/0.5 nghĩa model do dự.
+
+**Q3 (🟡):** AdamW khác Adam, SGD chỗ nào? Sao chọn AdamW cho bài
+này?
+
+**A:** SGD (Stochastic Gradient Descent) update đơn giản: `w = w - lr × ∇L`
+— dùng cùng lr cho mọi tham số. Adam thêm 2 cải tiến: (1) *momentum* —
+tích lũy trung bình gradient để vượt qua nhiễu; (2) *adaptive lr* —
+chia gradient cho căn của trung bình bình phương → tham số có gradient
+lớn được điều chỉnh nhỏ hơn, tham số có gradient nhỏ được điều chỉnh
+lớn hơn. AdamW là Adam với *weight decay tách rời* (decoupled L2) —
+trừ thẳng λw vào weight thay vì gộp vào gradient, đúng với ý nghĩa
+regularization. Chọn AdamW cho bài này vì: dataset 14k ảnh nhỏ vừa,
+AdamW hội tụ nhanh hơn SGD ~2x; YOLO `optimizer=auto` mặc định chọn
+AdamW theo heuristic của Ultralytics; pretrained backbone hợp với
+adaptive lr (mỗi tham số đã có "vị trí" sẵn, cần điều chỉnh khác
+nhau).
+
+**Q4 (🟡):** Learning rate quá lớn / quá nhỏ thì sao? Sao 7.69e-4
+hợp?
+
+**A:** *Quá lớn*: gradient update "nhảy" quá xa qua minimum, loss
+dao động hoặc tăng — train không hội tụ. *Quá nhỏ*: model học rất
+chậm, có thể kẹt ở local minima xấu, train không kết thúc trong số
+epoch hợp lý. 7.69e-4 là YOLO `optimizer=auto` tính ra dựa trên
+heuristic: AdamW thường hoạt động tốt trong khoảng 1e-4 đến 1e-3;
+giá trị cụ thể phụ thuộc batch size (lớn hơn → lr lớn hơn). Cụ thể
+cho batch=64 và bài fine-tune, 7.69e-4 nằm giữa khoảng an toàn,
+đã được Ultralytics tune trên nhiều dataset. Bằng chứng phù hợp:
+train loss giảm đều, không dao động lớn; val accuracy hội tụ ở
+epoch 23 — đúng tiến trình mong đợi.
+
+**Q5 (🟡):** Warmup để làm gì? Bỏ warmup có sao không?
+
+**A:** Warmup là giai đoạn ngắn (3 epoch ở đây) lr tăng dần từ ~0
+đến `lr0`, sau đó mới vào lịch trình chính. Mục đích: bảo vệ
+pretrained weights. Khi vừa nối head mới (9 lớp) vào backbone
+pretrained, head có trọng số khởi tạo ngẫu nhiên — gradient từ head
+rất lớn, dội ngược vào backbone có thể "phá" weights học sẵn. Warmup
+giữ lr nhỏ ở đầu để gradient lớn này tự "ổn" trước khi bật lr tối
+đa. Bỏ warmup: lúc đầu có thể loss dao động mạnh, accuracy tăng
+chậm hơn, hoặc tệ hơn là pretrained weights bị phá đáng kể. Với
+pretrained tốt, warmup gần như bắt buộc; train from scratch thì
+warmup ít quan trọng hơn.
+
+**Q6 (🔴):** AMP (fp16) có làm mất chính xác không? Trên ảnh trái
+cây có rủi ro gì?
+
+**A:** AMP dùng fp16 cho hầu hết tính toán nhưng giữ *fp32 master
+weights* và *fp32 gradient accumulation* — phần dễ tích lũy lỗi vẫn
+ở precision cao. Risk chính của fp16: (1) gradient nhỏ có thể tròn
+về 0 → *gradient vanishing*; (2) gradient lớn có thể overflow thành
+inf. PyTorch AMP xử lý qua *gradient scaling* (tự nhân gradient lên
+hệ số lớn trước backward, chia lại trước update) — gần như tự động.
+Trên ảnh trái cây không có gì đặc biệt khiến AMP risk hơn ảnh khác —
+không phải dữ liệu y tế cần precision cực cao. Sanity log AMP check
+pass, train hoàn tất bình thường, không có dấu hiệu numerical issue.
+Lợi (nhanh + tiết kiệm VRAM) áp đảo rủi ro lý thuyết.
+
+**Q7 (🔴):** Khái niệm *gradient descent* — diễn giải bằng đồ thị/
+ngọn đồi.
+
+**A:** Tưởng tượng hàm loss như mặt đồi nhấp nhô trong không gian
+nhiều chiều (mỗi chiều là 1 tham số model). Mục tiêu: tìm "đáy" —
+điểm có loss nhỏ nhất. *Gradient* tại 1 điểm là vector chỉ hướng
+*tăng nhanh nhất* của hàm loss; ngược dấu của nó là hướng *giảm
+nhanh nhất*. Gradient descent: ở mỗi bước, tính gradient tại vị trí
+hiện tại, đi 1 bước (kích thước = learning rate) theo hướng ngược
+gradient → loss giảm. Lặp đi lặp lại → đi xuống dần. *Stochastic*
+gradient descent (SGD) tính gradient trên 1 batch nhỏ thay vì toàn
+bộ dataset — nhanh hơn nhiều nhưng noise hơn. Adam, AdamW… đều là
+biến thể thông minh hơn của gradient descent (thêm momentum, adaptive
+lr, weight decay). Toàn bộ deep learning đều quay quanh ý tưởng đơn
+giản này.
 
 ## 8. Đánh giá & metrics — bảo vệ con số 99.4%
 
