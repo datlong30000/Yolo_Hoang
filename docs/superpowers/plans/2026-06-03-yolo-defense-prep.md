@@ -436,7 +436,6 @@ test toàn cục là [97.9%, 99.8%]. Nếu chọn 80/10/10, val/test còn ~230
 ảnh mỗi bên, CI rộng hơn đáng kể, lớp ít ảnh nhất (`unripe orange`,
 n=39) còn dưới 30 → CI gần như vô nghĩa. 60/20/20 thì val/test ổn
 hơn nhưng train chỉ còn 12k, bớt 2k ảnh học. 70/15/15 là điểm cân.
-</markdown>
 ```
 
 (Lưu ý: dùng Edit để thay placeholder, không Write toàn file.)
