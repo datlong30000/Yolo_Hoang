@@ -1192,7 +1192,182 @@ chưa thể deploy production".
 
 ## 9. Hạn chế & tổng quát hóa
 
-_(điền ở task tiếp theo)_
+> Đây là chương "tự thú". Vấn đáp luôn vặn về điểm yếu — chuẩn bị
+> sẵn thừa nhận thẳng là cách tốt nhất.
+
+### 9.1. Sample bias (thiên lệch mẫu) / phân phối hẹp
+
+Dataset gốc thu từ vài buổi chụp, bối cảnh studio, ánh sáng đồng đều,
+ít giống quả khác nhau cho mỗi loài. Hậu quả: model học các đặc trưng
+specifically tốt cho phân phối này — vd: ánh sáng đều, nền trắng/đen
+đơn, vỏ quả đặc trưng của giống chính. 99.4% trên test sạch là kết
+quả *trong-phân-phối (in-distribution)*, không suy ra được năng lực
+ngoài phân phối.
+
+### 9.2. In-distribution vs Out-of-distribution
+
+- **In-distribution (ID)**: ảnh test có cùng quy luật sinh dữ liệu
+  với train. Ở project này: ảnh studio, 1 quả, ánh sáng đồng đều.
+- **Out-of-distribution (OOD)**: ảnh thay đổi đặc tính cốt lõi:
+  - Ánh sáng tự nhiên, có bóng đổ.
+  - Nhiều quả lẫn nhau.
+  - Quả ở nền phức tạp (chợ, kho).
+  - Giống quả khác (vd: chuối Việt Nam khác chuối Mỹ).
+  - Ảnh từ camera điện thoại chất lượng thấp.
+  - Quả bị bẩn, có nhãn dán.
+
+### 9.3. Bằng chứng sống — real-world test 2 ảnh
+
+File: `handover/evidence/04_realworld_test/result.txt`. Đã test 2
+ảnh táo thối từ internet (không cùng nguồn dataset gốc):
+- `test1_rotten_apple_studio.webp` — ảnh studio, sạch, nền trắng.
+- `test2_rotten_apple_blackrot.jpg` — ảnh táo bị nhiễm nấm đen, vỏ
+  có vết đặc trưng.
+
+- `test1_rotten_apple_studio.webp` (cùng phong cách studio như dataset
+  gốc): model dự đoán **rottenapples 99.6%** → **đúng**.
+- `test2_rotten_apple_blackrot.jpg` (vỏ có đốm đen kiểu nhiễm nấm —
+  khác hẳn kiểu thối "héo nâu" trong train): model dự đoán
+  **freshapples 100.0%** → **sai, và sai một cách tự tin tuyệt đối**
+  — đây là kiểu lỗi nguy hiểm nhất khi deploy.
+
+Mẫu 2 ảnh quá nhỏ để kết luận thống kê, nhưng cho thấy: ảnh nguồn
+khác đã làm thay đổi behavior của model. Để đánh giá đúng năng lực
+OOD cần ≥ 100 ảnh đa nguồn.
+
+### 9.4. Không thể deploy sản xuất ngay
+
+Các lý do cụ thể:
+1. **Thiếu coverage giống**: chỉ vài giống táo/chuối/cam điển hình.
+   Người dùng đem giống lạ → model có thể fail im lặng (ép vào 1
+   trong 9 lớp với confidence cao).
+2. **Thiếu lớp negative/unknown**: model không có khả năng nói "tôi
+   không biết". Ảnh không phải trái cây (xoài, lê, hộp giấy, mặt
+   người…) đều bị ép vào 9 lớp.
+3. **Không có open-set recognition**: ngưỡng confidence không tin
+   được cho việc reject — model có thể *tự tin sai*.
+4. **Không có calibration**: model nói "99% chắc fresh" có thể chỉ
+   đúng 80% thực tế. Chưa đo *Expected Calibration Error (ECE)*.
+5. **Chưa test trên thiết bị thật**: chưa export ONNX/TFLite, chưa
+   benchmark latency trên CPU/mobile.
+
+### 9.5. Roadmap mở rộng (3-6 tháng nếu deploy)
+
+1. **Thu thập dataset đa nguồn**: chợ, siêu thị, kho, ánh sáng tự
+   nhiên, nhiều giống — mục tiêu 50k+ ảnh.
+2. **Bổ sung lớp negative/unknown**: thêm lớp thứ 10 "không phải
+   trái cây", train với dataset ảnh tự nhiên random.
+3. **Open-set recognition**: dùng *max softmax probability threshold*
+   hoặc các phương pháp OOD detection (Mahalanobis, energy-based).
+4. **Model calibration**: đo ECE, dùng *temperature scaling* hoặc
+   *Platt scaling* để chuẩn hóa confidence.
+5. **Benchmark backbone đối chứng**: ResNet50, EfficientNet-B3,
+   ConvNeXt-Small — chọn backbone phù hợp deploy target.
+6. **Nén model**: quantization int8, distillation `l` → `n`, export
+   ONNX/TFLite/CoreML.
+7. **Monitoring sau deploy**: log confidence distribution thực tế,
+   phát hiện *data drift*.
+
+### Q&A phản biện
+
+**Q1 (🟢):** Mang model ra chợ chụp 100 ảnh thì có còn 99.4% không?
+
+**A:** Gần như chắc chắn không. 99.4% đạt được trên test có cùng
+phân phối với train: ảnh studio, 1 quả/ảnh, ánh sáng đồng đều, giống
+quả nằm trong tập đã thấy. Chợ là môi trường OOD hoàn toàn khác: ánh
+sáng tự nhiên thay đổi suốt ngày, nền phức tạp, nhiều quả lẫn nhau,
+giống quả đa dạng (cam sành, cam canh, cam Mỹ — khác hẳn cam trong
+dataset). Dự đoán accuracy giảm xuống 60-80% tùy độ đa dạng — đây là
+phỏng đoán có cơ sở, chưa đo thực nghiệm. Đã thử 2 ảnh internet
+trong `evidence/04_realworld_test/` cho thấy behavior đã thay đổi rõ
+rệt. Để biết chính xác cần test trên 100+ ảnh thật.
+
+**Q2 (🟢):** Hạn chế lớn nhất của bài là gì?
+
+**A:** Hạn chế lớn nhất là *sample bias* của dataset — không phải lỗi
+model, mà giới hạn của dữ liệu. Dataset từ rất ít nguồn (vài buổi
+chụp), bối cảnh studio đồng đều, ít giống quả. Model học rất tốt
+trong phân phối hẹp này nhưng không có cách nào suy diễn ra "ảnh
+trong tự nhiên" mà không thực nghiệm. Tất cả các hạn chế khác (thiếu
+lớp unknown, không có calibration, chưa nén model…) đều là kỹ thuật
+giải quyết được; hạn chế dataset là gốc rễ. Để khắc phục cần thu
+thập lại dataset đa nguồn, đa cảnh — đầu tư đáng kể.
+
+**Q3 (🟡):** Ảnh không phải trái cây thì model làm gì? (vd: ảnh xe
+hơi, ảnh người, ảnh nền trắng)
+
+**A:** Model vẫn ép ảnh vào 1 trong 9 lớp với confidence nào đó —
+không có cơ chế từ chối. Đây gọi là *closed-set classification*: giả
+định mọi ảnh đầu vào thuộc 1 trong N lớp đã định nghĩa. Behavior cụ
+thể: softmax luôn cho ra phân phối có tổng = 1, nên luôn có 1 lớp là
+top-1. Confidence top-1 có thể cao (vd 70-90%) cho ảnh hoàn toàn
+không liên quan — không tin được. Để xử lý đúng cần *open-set
+recognition*: thêm lớp "không biết / không phải trái cây" hoặc dùng
+ngưỡng confidence + OOD detection. Hiện tại model không có khả năng
+này — fail mode silent, nguy hiểm nếu deploy.
+
+**Q4 (🟡):** In-distribution vs out-of-distribution — định nghĩa và
+ví dụ.
+
+**A:** *In-distribution (ID)* là ảnh test có cùng quy luật sinh dữ
+liệu với train — cùng nguồn, cùng cách chụp, cùng nhóm giống quả,
+ánh sáng tương tự. Vd: ảnh test trong `dataset_clean2/test` là ID vì
+nó lấy từ cùng nguồn dataset gốc. *Out-of-distribution (OOD)* là ảnh
+khác phân phối — vd ảnh chụp ngoài chợ (ánh sáng khác), ảnh điện
+thoại (camera khác), ảnh nhiều quả (cấu trúc khác), giống quả khác.
+Distance giữa ID và OOD nằm trên một spectrum, không phải binary —
+ảnh gần OOD (vd cùng nguồn nhưng góc chụp lạ) thường model vẫn xử
+lý được; ảnh OOD xa (vd ảnh X-ray quả) model sẽ fail hoàn toàn.
+Phép đo accuracy trên ID không nói gì về OOD performance.
+
+**Q5 (🔴):** Sao không dùng open-set recognition để bắt OOD?
+
+**A:** Hoàn toàn đúng — đây là hướng cải thiện đầu tiên cần làm để
+deploy. Trong project hiện tại không làm vì 2 lý do thực tế: (1) phạm
+vi project tập trung vào pipeline classification core (split sạch +
+train + eval); (2) open-set cần thêm dữ liệu OOD để train threshold
+hoặc anomaly detector. Roadmap có 2-3 cách: *Max Softmax Probability
+(MSP) threshold* — đơn giản nhất, đặt ngưỡng confidence ≥ X thì
+chấp nhận, dưới thì reject; cần calibration trước; *Mahalanobis
+distance* trên feature space — đo "khoảng cách" tới các class
+centroids, xa quá thì OOD; *Energy-based* — score = -logsumexp(logits),
+cao thì OOD. Đáng làm khi mở rộng dataset.
+
+**Q6 (🔴):** Nếu deploy production, lộ trình tiếp theo? Timeline cụ
+thể?
+
+**A:** Đề xuất timeline 3-6 tháng:
+- **Tháng 1**: thu thập dataset đa nguồn 50k+ ảnh từ chợ/kho/siêu
+  thị, bổ sung lớp negative/unknown 5-10k ảnh, gán nhãn lại từ đầu.
+- **Tháng 2**: split sạch dataset mới với quy trình đã có, train
+  baseline (`yolo26l-cls` + lớp 10), đo accuracy trên test mới.
+- **Tháng 3**: benchmark backbone đối chứng (ResNet50, EfficientNet,
+  ConvNeXt), chọn backbone deploy.
+- **Tháng 4**: open-set recognition (MSP threshold + Mahalanobis),
+  calibration (temperature scaling), đo ECE.
+- **Tháng 5**: nén model — quantization int8, distillation `l → n`,
+  export ONNX/TFLite/CoreML, benchmark latency trên CPU/mobile.
+- **Tháng 6**: pilot deploy 1 kho thí điểm, thu thập feedback, log
+  confidence distribution, phát hiện data drift.
+
+Mỗi bước có gate đo lường rõ ràng — không qua thì quay lại bước
+trước. Total effort ~6 người-tháng.
+
+**Q7 (🔴):** Model calibration — model nói "99% chắc fresh" có thật
+99%? Cách đo?
+
+**A:** Không chắc. *Calibration* đo độ khớp giữa confidence model
+nói và accuracy thực tế. Model deep learning hiện đại (đặc biệt
+CNN/ViT lớn) thường *miscalibrated*: nó tự tin quá mức — nói 99% có
+khi chỉ đúng 80%. Cách đo phổ biến: *Expected Calibration Error
+(ECE)*: chia confidence range [0,1] thành ~10 bin, mỗi bin tính
+trung bình confidence (vd 0.92) và accuracy thực (vd 0.85) → chênh
+0.07 trong bin đó, trọng số theo số mẫu trong bin → ECE tổng. ECE
+< 5% là tốt. Cách sửa: *temperature scaling* — chia logits cho hằng
+số T > 1 trước softmax, T tune trên val set; *Platt scaling*; *isotonic
+regression*. Trong bài chưa đo ECE, chưa calibrate — model có thể tự
+tin quá mức nhưng không biết bao nhiêu. Đây là điểm yếu phải đưa vào
+roadmap nếu confidence được dùng để ra quyết định.
 
 ## 10. Phụ lục
 
