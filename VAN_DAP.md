@@ -542,9 +542,124 @@ early-stop epoch 48 — nếu overfit thì val accuracy đã tụt. Khả năng
 test sạch ra 99.4% (không cùng phân phối train do val/test chỉ giữ
 ảnh gốc) cũng là dấu hiệu model không chỉ ghi nhớ.
 
-## 5. Vì sao chọn yolo26l-cls
+## 5. Vì sao chọn `yolo26l-cls` (KHÔNG phải n / s / m / x)
 
-_(điền ở task tiếp theo)_
+### 5.1. Bảng so sánh 5 size
+
+| Size | Top-1 ImageNet | Params | GFLOPs (224) | Đặc điểm |
+|---|---|---|---|---|
+| n | 71.4% | 2.8M | 1.2 | Nhỏ, nhanh, kém chi tiết |
+| s | 76.0% | 6.7M | 4.0 | Cân bằng nhẹ |
+| m | 78.1% | 11.6M | 13.3 | Sát `l`, chưa test |
+| **l** | **79.0%** | **12.8M** | **30.6** | **Đã chọn** |
+| x | 79.9% | 29.6M | 80.7 | Lớn, chậm, dư |
+
+(Số GFLOPs ở imgsz=224 chuẩn ImageNet; với imgsz=384 tăng ~3x.)
+
+### 5.2. Căn cứ chọn `l`
+
+1. **Dung lượng đủ học chi tiết tinh tế trên vỏ quả**: model phải
+   phân biệt "vết thâm trên táo (rotten)" với "đốm tự nhiên trên táo
+   (fresh)" và "ánh xanh nhẹ (unripe)". `n` và `s` có khả năng *underfit*
+   các đặc trưng tinh vi này.
+2. **Vừa khít VRAM 12GB của RTX 3060**: với `imgsz=384, batch=64`,
+   sanity log đo được 9.81GB GPU memory. `x` (29.6M params, 80.7 GFLOPs
+   ở 224) sẽ vượt VRAM hoặc phải giảm batch xuống 16-32, làm chậm
+   train.
+3. **Tốc độ chấp nhận được**: ~2 phút/epoch (sanity log đo 1:54 cho
+   216 step). Train 50 epoch ~100 phút. `x` chậm 2-3x.
+4. **Top-1 ImageNet `l` = 79.0% gần `x` = 79.9%**: chênh chưa đến 1%
+   ở ImageNet — backbone đã đủ mạnh, không cần `x`.
+5. **Sanity run 2 epoch ra top-1 94.7% sau 1 epoch**: chứng tỏ `l`
+   học rất nhanh trên bài này, không thiếu năng lực.
+
+### 5.3. Đã không benchmark đối chứng m / x — điểm yếu
+
+Không có so sánh chéo trực tiếp giữa `m`, `l`, `x` trên dataset sạch
+này. Quyết định chọn `l` dựa vào heuristic (cân bằng) và xác nhận
+post-hoc qua 99.4% trên test sạch. Nếu trưởng khoa hỏi "sao biết `l`
+tối ưu", câu trả lời thẳng: "không biết tối ưu tuyệt đối, nhưng `l`
+đã đủ — và vì đủ rồi nên không cần test thêm. Benchmark chéo sẽ
+thuộc roadmap nếu cần squeeze 0.5-1% accuracy."
+
+### Q&A phản biện
+
+**Q1 (🟢):** Vì sao chọn `l` chứ không `n` (nhỏ, nhanh hơn)?
+
+**A:** `n` chỉ 2.8M params, top-1 ImageNet 71.4% — backbone "yếu" hơn
+`l` 7-8% trên benchmark chuẩn. Trên bài trái cây, các lớp tươi/hỏng
+có thể chỉ khác nhau ở vài vết thâm nhỏ — `n` có nguy cơ *underfit*,
+không học được đặc trưng tinh tế. Tốc độ inference `n` nhanh hơn `l`
+khoảng 2-3x, nhưng với bài batch (kho phân loại), tốc độ không phải
+ràng buộc cứng. Đổi lại 1-2% accuracy thì không đáng. Nếu cần deploy
+mobile/edge thì `n` mới hợp lý — đó là tình huống khác.
+
+**Q2 (🟢):** Vì sao không chọn `x` (lớn nhất, accuracy ImageNet cao
+nhất)?
+
+**A:** `x` có 29.6M params, gấp 2.3x `l`. Trên ImageNet top-1 chỉ hơn
+`l` 0.9% (79.9% vs 79.0%) — biên lợi rất nhỏ. Hai chi phí lớn: (1)
+VRAM — `x` ở imgsz=384, batch=64 có thể vượt 12GB của RTX 3060, phải
+giảm batch xuống dưới 32; (2) thời gian train tăng 2-3x. Với dataset
+14k ảnh khá đơn giản (9 lớp tách bạch), `l` đã chạm trần khả năng có
+thể đạt được trên dataset này (99.4% là rất gần tối đa với 2 lỗi/342).
+`x` không thể bù được chi phí.
+
+**Q3 (🟡):** Đã thử các size khác chưa? Nếu chưa thì căn cứ gì để
+khẳng định `l` tối ưu?
+
+**A:** Chưa benchmark đối chứng `n/s/m/x` trên cùng dataset sạch. Quyết
+định chọn `l` là heuristic: cân bằng giữa dung lượng (đủ học chi tiết)
+và chi phí (VRAM + tốc độ). Không khẳng định `l` "tối ưu" — chỉ khẳng
+định `l` đủ tốt: kết quả 99.4% trên test sạch với chỉ 2 lỗi/342 đã
+gần sàn lý thuyết, cộng thêm bằng chứng sanity 94.7% top-1 sau 1
+epoch chứng tỏ model học rất nhanh, không thiếu năng lực. Nếu phải
+benchmark, ưu tiên thử `s` (xem có "đủ" mà rẻ hơn không) và `m` (xem
+có khác `l` nhiều không) — `n` và `x` đã loại bằng lý lẽ ở trên.
+
+**Q4 (🟡):** 12.8M params với 14k ảnh có thừa sức gây overfit không?
+
+**A:** Có nguy cơ trên lý thuyết, nhưng đã có nhiều cơ chế chặn:
+*weight decay* 5e-4 trên hầu hết tham số, *augmentation* mạnh
+(random crop, fliplr, hsv, erasing, randaugment), *early stopping*
+với patience=25, *AMP* (giúp giảm hiệu ứng tự nhiễu nhẹ qua fp16),
+và quan trọng nhất là pretrained — backbone đã ở "vùng tham số tốt"
+chứ không phải khởi tạo ngẫu nhiên. Bằng chứng thực tế không overfit
+nặng: best val accuracy ở epoch 23 và phẳng đến epoch 48 trước khi
+patience kích hoạt — nếu overfit thì val đã tụt. Test sạch 99.4% với
+phân phối đã được tách (val/test chỉ có ảnh gốc, train chứa cả augment
++ gốc cùng nhóm) là dấu hiệu mạnh model thật sự khái quát hóa được.
+
+**Q5 (🔴):** Bài toán 9 lớp tương đối đơn giản — sao không thử `n`
+chứng minh "đủ"?
+
+**A:** Đây là câu hỏi đúng và là điểm yếu thật sự của project. Lý do
+thực tế đã không thử `n`: ưu tiên đạt mục tiêu (con số đủ tốt + audit
+sạch) trước, không có thời gian benchmark size. Nếu chỉ cần demo
+"bài 9 lớp đơn giản", `n` rất có thể đạt 97-98% trên test sạch — đủ
+cho mục đích nộp bài và rẻ hơn nhiều. Quyết định chọn `l` thiên về
+"chắc chắn không thiếu năng lực" hơn là "tối ưu chi phí". Nếu trưởng
+khoa đặt câu hỏi này, trả lời thẳng: "đồng ý đây là chỗ đáng cải
+thiện; benchmark `n` vs `l` sẽ vào việc nếu có thời gian — kỳ vọng
+cho thấy `n` đủ và nên dùng khi deploy".
+
+**Q6 (🔴):** Deploy lên edge/mobile thì `l` có quá nặng? Roadmap nén
+model?
+
+**A:** `l` 12.8M params, khoảng 25-50MB ở fp32, ~15MB ở fp16 — quá
+lớn cho ứng dụng mobile vừa (mục tiêu 5-10MB). Roadmap nén có thể đi
+theo:
+1. **Đổi sang `n` hoặc `s`**: cách rẻ nhất, kỳ vọng 2.8M/6.7M params,
+   accuracy có thể giảm 1-3% nhưng đủ thực tế.
+2. **Quantization int8** (`yolo export format=tflite int8=True`):
+   giảm thêm 4x dung lượng, có thể mất 0.5-1% accuracy.
+3. **Pruning**: bỏ các kênh có trọng số nhỏ, fine-tune lại.
+4. **Knowledge distillation**: dùng `l` làm thầy, dạy `n` đạt
+   accuracy gần `l`.
+5. **Export ONNX/TensorRT/CoreML** cho từng nền tảng đích.
+
+Trong project hiện tại chưa làm bước nào trong số trên — đây là
+roadmap mở rộng.
 
 ## 6. Pipeline train & hyperparameter
 
