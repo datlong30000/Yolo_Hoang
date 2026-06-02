@@ -663,7 +663,153 @@ roadmap mở rộng.
 
 ## 6. Pipeline train & hyperparameter
 
-_(điền ở task tiếp theo)_
+### 6.1. Lệnh train đã dùng
+
+```bash
+yolo classify train \
+  data=dataset_clean2 \
+  model=yolo26l-cls.pt \
+  epochs=120 \
+  imgsz=384 \
+  batch=64 \
+  workers=8 \
+  cache=False \
+  patience=25 \
+  cos_lr=True \
+  save_period=10 \
+  project=runs \
+  name=fruit_cls_v2
+```
+
+Kết quả: best ở **epoch 23** (val top1 98.85%), early-stop ở **epoch 48**.
+Model tốt nhất: `handover/model/best.pt`.
+
+### 6.2. Bảng tham số — là gì + tại sao giá trị này
+
+| Tham số | Là gì | Tại sao giá trị này | Nếu đổi |
+|---|---|---|---|
+| `task=classify` | Chế độ phân loại 1 nhãn/ảnh | Bài toán là classification | Đổi `detect` thì sai loại model |
+| `data=dataset_clean2` | Thư mục split sạch | Trỏ vào split đã audit | Trỏ split bẩn → kết quả vô nghĩa |
+| `model=yolo26l-cls.pt` | YOLO26 size `l`, có pretrained | Chương 5 đã biện minh | Xem Chương 5 |
+| `epochs=120` | Số vòng duyệt train tối đa | Đặt dư, dừng sớm nhờ patience | Quá ít → chưa hội tụ; quá nhiều không sao vì có patience |
+| `imgsz=384` | Resize ảnh về 384×384 trước khi vào model | Mặc định 224 quá nhỏ cho chi tiết vết thâm; 640 tốn VRAM quá | 224 thiếu chi tiết; 640 chậm 3x, VRAM 1.5x |
+| `batch=64` | Số ảnh mỗi step gradient | Vừa VRAM 12GB ở imgsz 384 (đo 9.81GB) | 32: chậm hơn, gradient noise hơn; 128: vượt VRAM |
+| `workers=8` | Số process nạp dữ liệu song song | CPU 8-12 core thì hợp; nạp không là bottleneck | Quá ít: GPU đói; quá nhiều: tốn RAM |
+| `cache=False` | Không nạp toàn bộ ảnh vào RAM | Tiết kiệm RAM | `True` → nhanh hơn nếu có 32GB+ RAM |
+| `patience=25` | 25 epoch không cải thiện val → tự dừng | Đủ chờ qua các local minima ngắn | 10 quá sớm; 50 lãng phí |
+| `cos_lr=True` | Learning rate giảm theo đường cosine | Hội tụ mượt cuối train | `False` (linear/step): cũng được nhưng cần tune lr0 kỹ hơn |
+| `save_period=10` | 10 epoch lưu 1 checkpoint | Gián đoạn còn `resume` được | -1: chỉ lưu best & last |
+| `optimizer=auto` | YOLO tự chọn optimizer + lr | Theo khuyến nghị Ultralytics | Manual chỉ định AdamW/SGD lr 3e-4...1e-3 |
+
+### 6.3. Augmentation mặc định
+
+YOLO26-cls dùng `torchvision.transforms` ở train:
+- **RandomResizedCrop** — cắt ngẫu nhiên vùng ảnh rồi resize về 384×384
+- **RandomHorizontalFlip(p=0.5)** — lật ngang xác suất 50%
+- **HSV jitter** (h=0.015, s=0.7, v=0.4) — biến đổi nhẹ màu, mạnh độ
+  bão hòa và sáng — quan trọng vì màu ảnh hưởng nhãn (vd: vỏ vàng vs
+  vỏ đỏ)
+- **RandAugment** — chọn ngẫu nhiên 2 phép biến đổi từ tập hợp 14 phép
+  (xoay, biến dạng, đảo sáng…)
+- **RandomErasing(p=0.4)** — xóa 1 vùng ngẫu nhiên, bắt model học từ
+  context khác
+
+Val/inference: chỉ *CenterCrop* (cắt giữa) — không augment.
+
+### 6.4. Không dùng mixup/cutmix/perspective
+
+Đã tắt `mixup=0.0, cutmix=0.0, perspective=0.0`:
+- **Mixup/cutmix** trộn 2 ảnh và 2 nhãn — gây nhiễu trên bài 9 lớp
+  tinh tế (vd: trộn ảnh táo tươi và táo thối, model học gì?). Hữu ích
+  khi >100k ảnh và lớp tách bạch rõ. Ở 14k ảnh, không đáng.
+- **Perspective** biến đổi phối cảnh — không hữu ích vì ảnh trái cây
+  thường chụp gần, không có chiều sâu lớn.
+
+### Q&A phản biện
+
+**Q1 (🟢):** Epoch là gì? 120 epoch có quá nhiều không?
+
+**A:** Một *epoch* là một lần model duyệt qua toàn bộ tập train. Sau
+mỗi epoch, model đã "thấy" mỗi ảnh đúng 1 lần (chia thành nhiều batch
+nhỏ). 120 epoch nghĩa là kế hoạch duyệt 120 lần — nghe nhiều nhưng có
+*early stopping* (`patience=25`) chặn: nếu 25 epoch liên tiếp val
+không cải thiện, dừng. Thực tế best ở epoch 23, dừng ở epoch 48 — chỉ
+~40% kế hoạch. Đặt 120 chỉ để chắc model không bị "cụt" — nếu chưa
+hội tụ thì còn dư epoch để chạy. Đặt 50 thay 120 cũng ok ở bài này
+nhưng phải tin chắc train hội tụ sớm.
+
+**Q2 (🟢):** Batch size là gì? Sao chọn 64 mà không 32 hay 128?
+
+**A:** *Batch size* là số ảnh model xử lý cùng lúc trong 1 step
+gradient. Gradient được tính trung bình trên batch — batch lớn cho
+gradient ổn định hơn (ít noise), batch nhỏ cho gradient noise hơn
+nhưng đôi khi giúp thoát local minima. Chọn 64 vì 2 lý do: (1) sanity
+log đo VRAM 9.81GB ở batch=64, imgsz=384 — vừa vặn cho 12GB RTX 3060,
+batch=128 sẽ vượt; (2) batch 64 là sweet spot phổ biến cho dataset cỡ
+chục nghìn — đủ lớn để gradient ổn, không lãng phí. Batch=32 chạy
+được nhưng chậm hơn ~30% và gradient noise hơn; batch=16 chậm nhiều,
+val có thể dao động lớn.
+
+**Q3 (🟡):** Sao `imgsz=384` chứ không 224 (mặc định) hay 640?
+
+**A:** Mặc định Ultralytics classify là `imgsz=224` — chuẩn ImageNet,
+phù hợp khi đặc trưng phân biệt nằm ở cấp toàn cảnh. Ở bài trái cây,
+đặc trưng quyết định "tươi vs hỏng" là *vết thâm/đốm nhỏ trên vỏ* —
+sau resize về 224, các chi tiết này có thể chỉ còn vài pixel, mất
+thông tin. Tăng lên 384 (lớn hơn 70%) giữ chi tiết tốt hơn mà chi
+phí vừa phải: VRAM tăng ~2x, thời gian train tăng ~2x. Tăng tiếp lên
+640 (chuẩn detection) tốn ~5x compute so với 224 — quá đắt cho 1-2%
+biên lợi không chắc có. 384 là điểm cân.
+
+**Q4 (🟡):** Patience=25 — sao chọn 25? Nếu chọn 10 hay 50 thì sao?
+
+**A:** Patience là "số epoch tối đa không cải thiện val accuracy
+trước khi dừng". Mục đích: chặn lãng phí khi model đã hội tụ. 25 là
+giá trị phổ biến của Ultralytics, đủ chờ qua các local minima ngắn
+(vd: train accidentally dao động 5-10 epoch rồi đi tiếp). Patience=10
+quá sớm — model đôi khi cần 10-15 epoch để "lấy đà" sau khi learning
+rate giảm. Patience=50 lãng phí — qua 25 epoch không lên thì xác suất
+lên tiếp rất nhỏ. Thực tế best ở epoch 23, dừng ở epoch 48 — patience
+25 hoạt động đúng kỳ vọng.
+
+**Q5 (🟡):** Cosine LR khác step LR, constant LR ở đâu? Sao chọn
+cosine?
+
+**A:** *Constant LR* giữ lr không đổi suốt train — đơn giản nhưng cuối
+train thường lệch xa optimum vì lr quá lớn cho fine-tuning ở vùng
+phẳng. *Step LR* giảm lr theo bậc thang (vd: chia 10 ở epoch 30, 60) —
+hiệu quả nhưng phải tune mốc. *Cosine LR* giảm lr theo đường cong nửa
+chu kỳ cos: nhanh ở đầu, chậm dần ở cuối, gần 0 ở epoch cuối — không
+cần tune mốc, mượt tự nhiên, hội tụ tốt ở vùng phẳng. Cosine là chuẩn
+hiện đại cho fine-tuning và transfer learning. Với pretrained backbone,
+cosine giúp giai đoạn cuối "settle" mượt vào optimum mà không nhảy ra
+do lr còn lớn.
+
+**Q6 (🔴):** RandomResizedCrop có thể cắt mất phần thâm/đốm — sao
+vẫn dùng? Cân nhắc Resize không?
+
+**A:** Đây là cảnh báo có thật được Ultralytics ghi rõ trong docs.
+RandomResizedCrop cắt ngẫu nhiên rồi resize — nếu cắt vào vùng không
+có vết thâm, model thấy "ảnh táo bình thường" nhưng nhãn vẫn là "thối"
+→ học sai. Ở bài trái cây với 1 quả/ảnh, vết thâm thường chiếm vùng
+trung tâm khá rộng, xác suất cắt mất hết là thấp — sanity cho thấy
+model vẫn học tốt. Phương án thay thế là dùng *Resize* (giữ toàn ảnh,
+không cắt) qua trainer custom — Ultralytics docs có hướng dẫn nhưng
+không phải mặc định. Trong project hiện tại không làm vì kết quả mặc
+định đã đủ tốt. Nếu accuracy tụt khi mở rộng dataset, sẽ là điểm
+optimize đầu tiên.
+
+**Q7 (🔴):** Vì sao tắt mixup/cutmix?
+
+**A:** *Mixup* lấy 2 ảnh trộn theo tỉ lệ (vd: 0.3 ảnh táo tươi + 0.7
+ảnh táo thối) và trộn nhãn (0.3 fresh + 0.7 rotten). *Cutmix* dán
+vùng ảnh A vào ảnh B, nhãn pha tỉ lệ theo diện tích. Cả hai đều là
+regularization mạnh — buộc model học decision boundary mịn hơn. Hoạt
+động tốt khi dataset lớn (>100k) và class boundaries rõ ràng. Ở 14k
+ảnh và bài có lớp gần nhau (fresh/rotten apple, fresh/unripe apple)
+có thể overlap, mixup làm boundary càng mờ, gây nhiễu — training khó
+hơn mà chưa chắc giảm overfit. Đã tắt là quyết định mặc định an
+toàn; nếu mở rộng dataset gấp 10 lần, bật mixup lại là việc đáng thử.
 
 ## 7. Loss, optimizer, learning rate
 
