@@ -285,7 +285,131 @@ hơn nhưng train chỉ còn 12k, bớt 2k ảnh học. 70/15/15 là điểm câ
 
 ## 3. CNN & image classification
 
-_(điền ở task tiếp theo)_
+### 3.1. Tại sao không dùng MLP cho ảnh
+
+*MLP (Multi-Layer Perceptron)* xếp toàn bộ pixel thành 1 vector và
+nhân với ma trận trọng số khổng lồ. Với ảnh 224×224 RGB, vector đã
+~150.000 chiều — chỉ 1 lớp ẩn 1000 neuron đã ngốn 150 triệu tham số,
+quá lớn và không tận dụng được cấu trúc không gian của ảnh (pixel kề
+nhau liên quan đến nhau).
+
+### 3.2. Convolution là gì
+
+*Convolution (tích chập)* dùng 1 *kernel (nhân)* nhỏ — ví dụ 3×3 — quét
+khắp ảnh, tại mỗi vị trí nhân từng phần và cộng lại ra 1 giá trị duy
+nhất. Kết quả là 1 *feature map (bản đồ đặc trưng)*. Kernel có trọng
+số được học, dùng chung cho mọi vị trí trong ảnh (*weight sharing*).
+
+Hai tính chất quan trọng:
+1. **Translation invariance (bất biến tịnh tiến)**: cùng kernel phát
+   hiện cùng đặc trưng bất kể nó xuất hiện ở góc nào của ảnh.
+2. **Hierarchy of features**: nhiều lớp convolution chồng lên nhau
+   học từ đặc trưng cấp thấp (cạnh, góc) ở lớp đầu, đến cấp trung
+   (kết cấu, hình thái) ở lớp giữa, đến cấp cao (vật, bộ phận) ở lớp
+   sâu.
+
+### 3.3. Pooling, downsampling, receptive field
+
+*Pooling (gộp)* giảm kích thước feature map, thường lấy max hoặc
+trung bình mỗi cụm 2×2 → ảnh nhỏ đi 4 lần. Mục đích: giảm tính toán,
+tăng *receptive field (vùng nhìn)* — kích thước vùng ảnh gốc mà mỗi
+giá trị ở lớp sâu "nhìn thấy". YOLO26-cls qua 5 lần stride-2 conv
+(downsample 32 lần), nên với ảnh 384×384, feature map cuối là 12×12,
+mỗi điểm "nhìn" được vùng ~256×256 pixel ảnh gốc — đủ để bao phủ cả
+quả.
+
+### 3.4. Cấu trúc backbone-neck-head
+
+Kiến trúc CNN hiện đại thường gồm 3 phần:
+- **Backbone (xương sống)**: chuỗi conv + downsample, trích đặc trưng
+  từ ảnh gốc → tensor đặc trưng nhỏ.
+- **Neck (cổ)**: kết hợp đặc trưng từ nhiều mức (chỉ có ở detection,
+  classification thường không cần).
+- **Head (đầu)**: cấu trúc nhỏ ở cuối, gắn vào nhiệm vụ cụ thể. Với
+  classification: thường là *GAP (Global Average Pooling)* + Linear
+  + softmax.
+
+Trong YOLO26-cls, head ở layer 10 là `Classify(512, 9)`: nhận feature
+map 512 kênh, GAP về vector 512, qua Linear 512→9, ra softmax 9 lớp.
+
+### 3.5. Pretrained ImageNet + transfer learning
+
+*ImageNet* là dataset chuẩn 1000 lớp, 1.28 triệu ảnh, dùng để
+pretrain các backbone CNN. Mô hình học sẵn các đặc trưng thị giác
+chung (cạnh, kết cấu, hình dạng) — đặc trưng này hữu ích cho hầu hết
+bài toán ảnh khác.
+
+*Transfer learning (học chuyển giao)* + *fine-tuning (tinh chỉnh)* =
+lấy backbone đã pretrain, gắn head mới phù hợp bài toán mới, rồi
+train tiếp trên dataset mới. Tận dụng được đặc trưng đã học từ
+ImageNet → cần ít dữ liệu hơn, hội tụ nhanh hơn so với train từ đầu.
+
+### Q&A phản biện
+
+**Q1 (🟢):** CNN khác MLP chỗ nào? Vì sao xử lý ảnh phải CNN?
+
+**A:** MLP coi ảnh như một vector phẳng các pixel, mất hoàn toàn cấu
+trúc không gian — pixel kề nhau và pixel ở 2 đầu ảnh có vai trò như
+nhau trong tính toán. Số tham số bùng nổ vì ma trận trọng số tỉ lệ
+với (số pixel × số neuron lớp ẩn). CNN dùng kernel nhỏ trượt khắp ảnh
+với trọng số chia sẻ, vừa tận dụng tính cục bộ (pixel liên quan tới
+láng giềng), vừa bất biến tịnh tiến (kernel ở góc trên trái và góc
+dưới phải giống nhau), vừa ít tham số hơn nhiều bậc. Đây là cấu trúc
+phù hợp với cách thông tin thị giác được tổ chức trong tự nhiên, là
+lý do CNN thống trị thị giác máy tính từ AlexNet 2012 đến nay (gần
+đây có thêm ViT cạnh tranh nhưng cần nhiều dữ liệu hơn).
+
+**Q2 (🟢):** Convolution là phép gì? Kernel 3×3 nghĩa là gì?
+
+**A:** Convolution lấy một bảng nhỏ (kernel), thường 3×3 hoặc 5×5,
+trượt khắp ảnh; tại mỗi vị trí, nhân từng ô của kernel với pixel ảnh
+tương ứng, cộng tất cả lại ra 1 số duy nhất. Kết quả là 1 ảnh mới
+gọi là feature map. Kernel 3×3 nghĩa là tại mỗi điểm chỉ nhìn vùng
+3×3 láng giềng để tính giá trị mới — vùng nhỏ này phát hiện đặc
+trưng cục bộ như cạnh ngang, cạnh dọc, góc. Trọng số của kernel
+không cố định, là tham số được học bởi gradient descent. Sau lớp
+convolution thường có hàm phi tuyến (ReLU) để model học được quan hệ
+phi tuyến.
+
+**Q3 (🟡):** Head của classification trong YOLO26 cụ thể có gì? GAP
+là gì?
+
+**A:** Trong sanity log dòng 19 thấy layer 10 là `Classify(512, 9)`,
+nhận đầu vào 512 kênh. Cấu trúc nội bộ Classify head của Ultralytics
+là: Conv 1×1 (đôi khi để mix kênh) → *Global Average Pooling (GAP)*
+→ Linear → softmax. GAP lấy trung bình tất cả giá trị trong từng
+feature map (vd: feature 12×12 ra 1 số duy nhất), biến tensor C×H×W
+thành vector C chiều. Tại sao GAP thay vì Flatten + Linear lớn:
+GAP không có tham số (nhẹ, không overfit), bất biến với kích thước
+ảnh đầu vào, và là cách "tóm tắt" đặc trưng tự nhiên. Sau GAP, Linear
+512→9 là layer cuối, softmax biến 9 số thành phân phối xác suất ∑=1.
+
+**Q4 (🟡):** Receptive field cuối model bao nhiêu? Có ảnh hưởng quyết
+định imgsz=384 không?
+
+**A:** YOLO26-cls qua 5 lần stride-2 (downsample 32 lần), nên với
+imgsz=384, feature map cuối là 12×12. Receptive field hiệu dụng (vùng
+ảnh mà mỗi điểm feature cuối "nhìn") lớn hơn 32 nhiều — qua các lớp
+3×3 chồng tích lũy, theoretical receptive field thường gấp 5-10 lần
+stride tổng, khoảng 200-300 pixel. Với quả táo nằm gọn trong khung
+~200 pixel, đây là vừa đủ. Nếu chọn imgsz quá lớn (vd 640) thì
+feature map cuối sẽ 20×20 — nhiều thông tin hơn nhưng cũng nhiều
+nhiễu nền hơn, và VRAM ăn bậc 2 theo imgsz. Imgsz=384 là điểm cân
+cho 1 quả/ảnh ở khung trung bình.
+
+**Q5 (🔴):** Sao không dùng ViT (Vision Transformer)? Tradeoff với
+CNN ở dataset 15k ảnh?
+
+**A:** *ViT* dùng *self-attention* trên các patch ảnh, học quan hệ
+toàn cục ngay từ lớp đầu — mạnh hơn CNN ở các bài cần nhìn rộng và
+khi đủ dữ liệu (>= 100M ảnh hoặc pretrained tốt). Nhược điểm chính:
+ViT cần rất nhiều dữ liệu để hoạt động ổn vì không có inductive bias
+mạnh như CNN (translation invariance, locality). Với 14k ảnh
+fine-tune, ViT pretrained ImageNet-21k vẫn hoạt động được nhưng có
+xu hướng overfit hơn CNN. CNN nhỏ (YOLO26-cls 12.8M) cân tốt hơn ở
+quy mô dữ liệu này. Ngoài ra, ViT chậm hơn ở inference với cùng
+accuracy ở scale 10-20M params. ViT đáng thử nếu mở rộng dataset
+lên >100k và muốn squeeze thêm 1-2% accuracy.
 
 ## 4. YOLO & họ YOLO26-cls
 
