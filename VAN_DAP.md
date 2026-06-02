@@ -1008,7 +1008,187 @@ giản này.
 
 ## 8. Đánh giá & metrics — bảo vệ con số 99.4%
 
-_(điền ở task tiếp theo)_
+### 8.1. Quy trình đo
+
+- **Model**: `handover/model/best.pt` (epoch 23, val top1 98.85%)
+- **Dataset**: `dataset_clean2/test` — 342 ảnh, audit độc lập, 0 rò rỉ
+- **Script**: `handover/scripts/eval_report.py` — sinh confusion matrix,
+  per-class accuracy, Wilson CI 95%
+- **Image size đánh giá**: 384 (khớp train)
+
+### 8.2. Kết quả per-class
+
+| Lớp | n | Accuracy | 95% Wilson CI |
+|---|---|---|---|
+| freshapples | 31 | 96.8% | [83.8%, 99.4%] |
+| freshbanana | 33 | 100% | [89.6%, 100%] |
+| freshoranges | 31 | 100% | [89.0%, 100%] |
+| rottenapples | 32 | 100% | [89.3%, 100%] |
+| rottenbanana | 46 | 100% | [92.3%, 100%] |
+| rottenoranges | 34 | 100% | [89.8%, 100%] |
+| unripe apple | 48 | 100% | [92.6%, 100%] |
+| unripe banana | 48 | 100% | [92.6%, 100%] |
+| unripe orange | 39 | 97.4% | [86.8%, 99.5%] |
+| **Tổng (micro)** | **342** | **99.4%** | **[97.9%, 99.8%]** |
+| **Trung bình (macro)** | — | **99.36%** | — |
+
+**Chỉ 2 lỗi / 342 ảnh:**
+1. 1 ảnh `freshapples` → bị nhầm thành `rottenapples` (vỏ có đốm tự
+   nhiên giống vết thâm).
+2. 1 ảnh `unripe orange` → bị nhầm thành `freshoranges` (màu vỏ ở
+   trạng thái biên giới).
+
+### 8.3. Top-1 vs Top-5
+
+- **Top-1 accuracy**: nhãn có xác suất cao nhất đúng → 99.4%
+- **Top-5 accuracy**: nhãn đúng nằm trong 5 xác suất cao nhất → ~100%
+  (vô nghĩa vì chỉ 9 lớp, 5/9 đã hơn 50%)
+
+Báo top-1 là tiêu chuẩn cho bài này.
+
+### 8.4. Micro vs Macro
+
+- **Micro accuracy**: tổng đúng / tổng ảnh = 340/342 = 99.4%. Trọng số
+  theo số ảnh — lớp nhiều ảnh đóng góp nhiều.
+- **Macro accuracy**: trung bình per-class accuracy = 99.36%. Trọng
+  số đều — mỗi lớp bằng nhau.
+
+Khi class imbalance lớn (vd lớp A có 1000 ảnh, B có 10 ảnh), micro/
+macro chênh nhau nhiều và macro thường được ưu tiên vì phản ánh đúng
+"hiệu năng đồng đều giữa các lớp". Ở dataset này, các lớp khá cân
+(min 31, max 48), micro và macro gần nhau (99.4 vs 99.36) → cả hai
+đều có ý nghĩa.
+
+### 8.5. Wilson Confidence Interval 95%
+
+**Vì sao không dùng Wald (khoảng tin cậy thông thường).**
+Công thức Wald: `p ± 1.96 × √(p(1-p)/n)` — chuẩn cho mẫu lớn và p
+gần 0.5. Khi p gần 1.0 hoặc n nhỏ, công thức Wald sai nghiêm trọng:
+khoảng có thể vượt 1.0 (vô nghĩa cho xác suất), hoặc trùm 0 không
+chính xác. Ví dụ: với p=100%, n=33, Wald cho [100%, 100%] — không
+phản ánh độ không chắc chắn thật.
+
+**Công thức Wilson.**
+```
+[p̂_W ± z×√(p̂(1-p̂)/n + z²/4n²)] / (1 + z²/n)
+```
+với `p̂_W = (p + z²/2n) / (1 + z²/n)` và `z = 1.96` cho 95%. Wilson
+ổn định ở mọi p, đặc biệt khi gần 0 hoặc 1, và là chuẩn báo cáo
+thống kê hiện đại.
+
+**Ý nghĩa CI.**
+"95% Wilson CI cho 99.4% trên 342 ảnh là [97.9%, 99.8%]" KHÔNG nghĩa
+là "95% chắc accuracy thật nằm trong khoảng này" (diễn giải Bayesian
+sai). Đúng nghĩa: nếu lặp lại thí nghiệm vô số lần (lấy mẫu 342 ảnh
+mới, train lại, đo lại), khoảng được dựng theo cùng công thức sẽ
+chứa tỷ lệ thật trong ~95% lần. Khoảng càng hẹp → ước lượng càng chính
+xác.
+
+### 8.6. Confusion matrix
+
+File: `handover/evidence/03_metrics/test_confusion_matrix.png`. Cách
+đọc: cột = nhãn thật, hàng = nhãn dự đoán. Đường chéo = đúng. Các ô
+ngoài đường chéo = lỗi.
+
+Trên test sạch, đường chéo gần như đầy đặn; chỉ 2 ô ngoài đường chéo
+có giá trị 1.
+
+### Q&A phản biện
+
+**Q1 (🟢):** 99.4% nghĩa là gì cụ thể? Trên bao nhiêu ảnh?
+
+**A:** 99.4% nghĩa là model dự đoán đúng 340 trên 342 ảnh test. 342
+ảnh này nằm trong tập `dataset_clean2/test`, đã được audit độc lập
+xác nhận không có ảnh nào trùng hoặc gần-trùng với train, không có
+ảnh augment. 95% Wilson CI cho ước lượng này là [97.9%, 99.8%] —
+nghĩa nếu lặp lại thí nghiệm với mẫu 342 ảnh mới cùng phân phối,
+khoảng dựng theo cùng cách chứa accuracy thật trong ~95% lần. Chỉ 2
+lỗi đều ở biên giới hợp lý: 1 freshapples → rottenapples (vỏ có đốm
+tự nhiên giống thâm) và 1 unripe orange → freshoranges (màu vỏ ở
+trạng thái biên giới).
+
+**Q2 (🟢):** Tin được không? Sao tin được?
+
+**A:** Có thể tin được con số 99.4% là *đáng tin về mặt đo đạc*, với
+3 lớp bằng chứng. Thứ nhất, dataset đã được làm sạch leakage bằng 3
+phương pháp độc lập (md5, prefix aug_, dHash + union-find), và audit
+độc lập đọc lại pixel xác nhận 0 leakage. Thứ hai, model evaluate
+bằng script công khai `eval_report.py` trên đúng tập test sạch — quy
+trình tái lập được. Thứ ba, khoảng tin cậy Wilson 95% [97.9%, 99.8%]
+khá hẹp, cộng confusion matrix cho thấy 2 lỗi nằm ở biên giới hợp lý
+(không phải lỗi ngẫu nhiên ở chỗ "không thể nhầm"). Cảnh báo: 99.4%
+*đáng tin trong phân phối này* — không nói gì về ảnh ngoài đời, sẽ
+giải thích ở Chương 9.
+
+**Q3 (🟡):** Wilson CI là gì? Sao không dùng khoảng tin cậy thông
+thường?
+
+**A:** Wilson confidence interval là cách tính khoảng tin cậy cho
+tỉ lệ (proportion) trên mẫu hữu hạn, ổn định ở mọi giá trị p ∈ [0,1]
+và n vừa. Khoảng "thông thường" (Wald) dùng công thức `p ± 1.96 ×
+√(p(1-p)/n)` — sai khi p gần 0 hoặc 1: vd với p=100% trên 33 mẫu,
+Wald cho [100%, 100%] không phản ánh độ không chắc chắn thật. Wilson
+xử lý đúng các trường hợp biên, là chuẩn báo cáo thống kê hiện đại
+(được Brown, Cai & DasGupta 2001 khuyến nghị). Trong bài, lớp
+`freshbanana` (n=33, accuracy 100%) Wilson cho [89.6%, 100%] — phản
+ánh đúng "đo trên 33 mẫu, có thể tin tỉ lệ thật ≥ 89.6% với độ tin
+cậy 95%", trong khi Wald cho [100%, 100%] sai.
+
+**Q4 (🟡):** Sao macro và micro chênh? Cái nào "đúng" hơn?
+
+**A:** *Micro accuracy* tính trên toàn bộ ảnh: tổng đúng / tổng ảnh
+= 340/342 = 99.4%. Trọng số tự nhiên theo số ảnh — lớp nhiều ảnh
+đóng góp nhiều. *Macro accuracy* trung bình per-class: (96.8 + 100 ×
+7 + 97.4) / 9 = 99.36%. Trọng số đều — mỗi lớp 1/9. Cả hai gần như
+trùng nhau ở bài này vì các lớp khá cân (min 31, max 48). Khi class
+imbalance lớn (vd 90% là class A, 10% B), micro cao có thể che lỗi
+ở B; macro lúc đó phản ánh trung thực hơn. "Đúng hơn" tùy bài: nếu
+cần báo "model làm tốt cho mọi lớp như nhau" → macro; nếu cần báo
+"trên thực tế gặp 100 ảnh thì sai bao nhiêu" → micro. Báo cả hai là
+chuẩn.
+
+**Q5 (🟡):** Chỉ 2 lỗi/342 — phân tích: model "nhìn" gì để nhầm?
+
+**A:** Hai lỗi đều ở biên giới hợp lý chứ không phải lỗi vô lý. Lỗi
+1: ảnh `freshapples` bị nhãn `rottenapples` — đây là quả táo còn
+tươi nhưng vỏ có đốm tự nhiên (chấm gỉ, đốm sao) trông giống vết
+thâm thối. Model học rằng "vỏ có đốm sậm = thối" → quy luật chung
+đúng, nhưng quả này là ngoại lệ. Để khắc phục cần thêm ví dụ "vỏ có
+đốm tự nhiên + nhãn fresh" vào train. Lỗi 2: ảnh `unripe orange` bị
+nhãn `freshoranges` — cam ở giai đoạn chuyển tiếp giữa chưa chín
+(vỏ xanh) và tươi (vỏ cam), color vẫn còn hơi xanh nhẹ. Boundary
+giữa unripe → fresh là tự nhiên mờ, model nhầm là kỳ vọng được. Hai
+lỗi đều "hiểu được" → tăng confidence rằng model thật sự học được
+quy luật.
+
+**Q6 (🔴):** 99.4% trên test sạch vẫn có thể là *artifact* của
+dataset hẹp — chứng minh ngược?
+
+**A:** Đúng — và đây chính là điểm phải thừa nhận thẳng. 99.4% chỉ
+*chứng minh* "model học được trên phân phối của dataset này", KHÔNG
+chứng minh "model giải quyết được bài phân loại độ tươi nói chung".
+Test sạch nghĩa là test không bị rò rỉ với train của *cùng dataset*,
+nhưng cả train và test đều lấy từ cùng nguồn gốc (vài buổi chụp,
+cùng kiểu ánh sáng, cùng kiểu giống quả). Để chứng minh ngược (model
+*thật sự* khái quát hóa), cần test trên ảnh OOD — ảnh từ nguồn khác,
+chụp khác cách. Đã thử 2 ảnh táo thối internet ở
+`evidence/04_realworld_test/` — kết quả trong `result.txt` (đọc kỹ
+file đó). Số lượng 2 ảnh quá nhỏ để kết luận. Roadmap: thu thập 100+
+ảnh OOD thật để đo accuracy thật.
+
+**Q7 (🔴):** Trộn 100 ảnh internet bất kỳ thì accuracy còn bao
+nhiêu?
+
+**A:** Không thể trả lời chính xác mà không thực nghiệm. Dự đoán
+dựa trên 2 ảnh đã thử trong `evidence/04_realworld_test/`: kết quả
+trộn lẫn (có ảnh model dự đoán đúng confidence cao, có ảnh model dự
+đoán sai). Với 100 ảnh internet đa dạng (ánh sáng đa nguồn, nhiều
+giống quả, có ảnh nhiều quả, ảnh chụp xa, ảnh bị nhiễu), kỳ vọng
+accuracy giảm xuống 70-85% tùy độ đa dạng — đây là phỏng đoán có cơ
+sở dựa trên kinh nghiệm domain transfer trong literature, KHÔNG phải
+số đo. Nếu trưởng khoa đặt câu này, trả lời thẳng: "chưa đo trên
+quy mô lớn, kỳ vọng giảm đáng kể; đây là hạn chế chính và lý do bài
+chưa thể deploy production".
 
 ## 9. Hạn chế & tổng quát hóa
 
