@@ -73,3 +73,35 @@ detection/eval_web/
 detection/stress_test/
 detection/predictions/
 # LƯU Ý: detection/weights/best.pt (model detection) ĐƯỢC push qua Git LFS
+
+# ============================================================
+# CLASSIFICATION CŨ — đã bỏ, chỉ giữ object detection.
+# Các file/thư mục dưới đây giữ trên đĩa làm backup nhưng KHÔNG đưa lên git.
+# ============================================================
+dataset_clean/
+dataset_clean2/
+report.md
+report_assets/
+manifest.csv
+manifest2.csv
+VAN_DAP.md
+handover/
+handover.zip
+docs/
+yolo26l-cls.pt
+yolo26n.pt
+build_group_split.py
+build_group_split_v2.py
+check_leakage.py
+eval_per_class.py
+eval_report.py
+make_val_split.py
+make_evidence_images.py
+make_realworld_fig.py
+embed_images.py
+refresh_embedded.py
+verify_clean_after.py
+sanity_train.log
+sanity2.log
+train.log
+train_v2.log

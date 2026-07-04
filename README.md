@@ -1,61 +1,37 @@
-# Hoang YOLO — Fruit Freshness Classifier
+# Fruit Ripeness — Object Detection (YOLO)
 
-YOLO26-cls model trained on 9-class fruit freshness dataset (3 fruits × 3 states).
+Nhận diện **8 loại quả** (Táo, Chuối, Nho, Xoài, Dưa, Cam, Đào, Lê) kèm
+**4 trạng thái độ chín** (Chưa chín / Chín / Chín quá / Hỏng) bằng YOLO object
+detection — khoanh khung từng quả trong ảnh + cho % độ tin.
 
-## Classes
+Model đã train sẵn (`detection/weights/best.pt`), chạy được ngay chỉ với CPU.
 
-| | Fresh | Unripe | Rotten |
-|---|---|---|---|
-| Apples | freshapples | unripeapples | rottenapples |
-| Banana | freshbanana | unripebanana | rottenbanana |
-| Oranges | freshoranges | unripeoranges | rottenoranges |
+## 👉 Hướng dẫn chạy
 
-## Repo content
+Xem **[`detection/README.md`](detection/README.md)** — quick-start Windows
+5 phút: cài Python → cài thư viện → chạy web UI.
 
-| | Description |
-|---|---|
-| `*.py` | Training, evaluation, dataset cleaning scripts |
-| `*.pt` | Trained model weights (LFS) |
-| `report.md` + `report_assets/` | Training report, metrics, confusion matrix |
-| `manifest*.csv` | Dataset manifests |
-| `handover/` | Final handover artifacts |
-
-## Tài liệu vấn đáp
-
-Xem [`VAN_DAP.md`](VAN_DAP.md) — tài liệu lý thuyết + Q&A phản biện
-chuẩn bị vấn đáp YOLO classification.
-
-## Dataset
-
-Dataset folders (`dataset/`, `dataset_clean/`, `dataset_clean2/`) **NOT included**
-— too large for GitHub LFS free tier. Shared separately:
-
-- Google Drive: <add link here>
-- Size: ~6 GB total, ~15k images
-- Layout: `dataset_clean2/{train,val,test}/<class>/<image>`
-
-To reproduce training, download dataset and place under repo root with original folder names.
-
-## Quick start
-
-```bash
-# Install
-pip install ultralytics
-
-# Train
-yolo classify train data=dataset_clean2 model=yolo26l-cls.pt epochs=50 imgsz=224
-
-# Predict
-yolo classify predict model=yolo26l-cls.pt source=path/to/image.jpg
+Tóm tắt:
+```bat
+git clone https://github.com/datlong30000/Yolo_Hoang.git
+cd Yolo_Hoang
+git lfs pull
+python -m venv venv && venv\Scripts\activate
+pip install ultralytics "gradio>=5,<6"
+python detection\app\app.py --model detection\weights\best.pt
 ```
+Rồi mở **http://127.0.0.1:7860**.
 
-## Files of interest
+## Nội dung repo
 
-- `build_group_split_v2.py` — group-aware train/val/test split (no leakage)
-- `check_leakage.py` — verify split integrity
-- `eval_report.py` — per-class metrics + confusion matrix
-- `make_evidence_images.py` — sample prediction grid for report
+| | |
+|---|---|
+| `detection/weights/best.pt` | Model đã train (Git LFS) |
+| `detection/app/app.py` | Web UI (Gradio) |
+| `detection/scripts/` | Train / eval / chuẩn bị dữ liệu |
+| `detection/data.yaml` | Cấu hình dataset 32 lớp |
+| `detection/README.md` | Hướng dẫn chi tiết |
 
-## License
-
-For academic use only.
+Dataset ảnh không kèm trong repo (quá lớn) — tải từ Kaggle "Fruit Ripeness
+Object Detection Dataset", giải nén thành `object_detection_data/`. Chi tiết
+trong `detection/README.md`.
