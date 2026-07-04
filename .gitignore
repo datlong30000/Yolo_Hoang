@@ -60,3 +60,16 @@ Thumbs.db
 # Claude / agent caches
 .claude/
 .aider*
+
+# ============================================================
+# Object detection (phần detection mới)
+# ============================================================
+object_detection_data/
+detection/data/
+detection/runs/
+detection/*.log
+# ảnh test tạm tôi tự tải/sinh — không cần đưa cho sinh viên
+detection/eval_web/
+detection/stress_test/
+detection/predictions/
+# LƯU Ý: detection/weights/best.pt (model detection) ĐƯỢC push qua Git LFS

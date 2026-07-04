@@ -1,0 +1,7 @@
+# Sinh tự động bởi prepare_data.py từ object_detection_data
+path: /mnt/c/Users/PC/PROJECTS/Yolo/Hoang/object_detection_data
+train: train/images
+val: valid/images
+test: test/images
+nc: 32
+names: ['Apple Overripe', 'Apple Ripe', 'Apple Rotten', 'Apple Unripe', 'Banana Overripe', 'Banana Ripe', 'Banana Rotten', 'Banana Unripe', 'Grape Overripe', 'Grape Ripe', 'Grape Rotten', 'Grape Unripe', 'Mango Overripe', 'Mango Ripe', 'Mango Rotten', 'Mango Unripe', 'Melon Overripe', 'Melon Ripe', 'Melon Rotten', 'Melon Unripe', 'Orange Overripe', 'Orange Ripe', 'Orange Rotten', 'Orange Unripe', 'Peach Overripe', 'Peach Ripe', 'Peach Rotten', 'Peach Unripe', 'Pear Overripe', 'Pear Ripe', 'Pear Rotten', 'Pear Unripe']
